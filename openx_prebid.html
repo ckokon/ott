@@ -200,12 +200,15 @@
   <script>
     // ================= EDIT THESE =================
     var SETTINGS = {
+      sendAs: 'app-test',                                  // 'site'     = normal web page
+      // 'app-test' = Astro GO app details, flagged test=1 (use in a browser)
+      // 'app'      = Astro GO app details, live (ONLY inside the real app)
       openxDelDomain: 'hoppr-d.openx.net',
       openxUnit: '673393649',                             // video ad unit from OpenX
       gamAdUnit: '/137679306/SG-AU-OPENX',                // Google Ad Manager video ad unit
       contentUrl: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',  // HLS (.m3u8) or MP4
       floorUsd: 0.01,
-      dealId: '',                                         // OpenX deal; '' = open auction, no deal
+      dealId: '',                                         // '' = open auction; or an OpenX deal ID
       minAdSeconds: 5,
       maxAdSeconds: 60,
       playerWidth: 640,                                   // size of the player window on the page
@@ -223,16 +226,15 @@
       usPrivacy: '1---',                                  // US privacy law does not apply
       gdpr: 0,                                            // 1 = viewer is covered by GDPR (then add a consent platform)
       coppa: 0,                                           // 1 = child-directed content
-      adOnPlay: false,                                     // false = ads only when 'Request ad' is pressed
-      isTvApp: false                                      // true ONLY when packaged as the Astro Go TV app
+      adOnPlay: false,                                    // false = ads only when 'Request ad' is pressed
     };
     // ==============================================
     // Test links:  ?debug=1  shows a log on screen
     //              ?demo=1   uses OpenX's demo unit and Google's sample ad, so an ad plays without your GAM
     var QS = new URLSearchParams(location.search), DEMO = QS.get('demo') === '1', DEBUG = DEMO || QS.get('debug') === '1';
-    //              ?stb=1&ifa=...&ip=...&ua=...&lmt=0   sends these set-top box details to OpenX. In an ordinary
-    //              browser the request is also flagged test=1. In the real app (isTvApp: true) it is a live request.
-    var APP_MODE = SETTINGS.isTvApp || QS.get('stb') === '1', STB_TEST = APP_MODE && !SETTINGS.isTvApp;
+    //              ?ifa=...&ip=...&ua=...&lmt=0   device details, used only when sendAs is 'app-test' or 'app'
+    if (['site', 'app-test', 'app'].indexOf(SETTINGS.sendAs) < 0) { console.error("sendAs must be 'site', 'app-test' or 'app'. Using 'site'."); SETTINGS.sendAs = 'site'; }
+    var APP_MODE = SETTINGS.sendAs !== 'site', APP_TEST = SETTINGS.sendAs === 'app-test';
     var pbjs = window.pbjs || {}; pbjs.que = pbjs.que || [];
   </script>
   <!-- Prebid.js 11.61.0 (Apache 2.0), built with: OpenX, GAM video, price floors, TCF consent, SharedID -->
@@ -357,7 +359,8 @@ Modules: openxBidAdapter, gamAdServerVideo, priceFloors, consentManagementTcf, t
             : { delDomain: S.openxDelDomain, unit: S.openxUnit }
         }]
       };
-      if (STB_TEST) { adUnit.bids[0].params.test = true; log('Set-top box test: request flagged test=1'); }
+      if (APP_TEST) adUnit.bids[0].params.test = true;
+      log('Sending as: ' + S.sendAs + (APP_TEST ? ' (test=1)' : ''));
 
       if (S.dealId && !DEMO) adUnit.ortb2Imp = { pmp: { private_auction: 1, deals: [{ id: S.dealId, at: 1 }] } };
 
