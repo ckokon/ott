@@ -116,7 +116,7 @@
     function plainGamUrl() {
       var page = encodeURIComponent(location.href.split('?')[0]);
       return 'https://pubads.g.doubleclick.net/gampad/ads?iu=' + encodeURIComponent(AD_UNIT) +
-        '&sz=' + SIZE.join('x') + '&env=vp&gdfp_req=1&output=vast&unviewed_position_start=1' +
+        '&sz=' + SIZE.join('x') + '&env=vp&gdfp_req=1&output=xml_vast3&unviewed_position_start=1' +
         '&url=' + page + '&description_url=' + page + '&correlator=' + Date.now();
     }
 
