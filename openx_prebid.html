@@ -200,7 +200,7 @@
   <script>
     // ================= EDIT THESE =================
     var SETTINGS = {
-      sendAs: 'app-test',                                  // 'site'     = normal web page
+      sendAs: 'app-test',                                 // 'site'     = normal web page
       // 'app-test' = Astro GO app details, flagged test=1 (use in a browser)
       // 'app'      = Astro GO app details, live (ONLY inside the real app)
       openxDelDomain: 'hoppr-d.openx.net',
@@ -226,7 +226,7 @@
       usPrivacy: '1---',                                  // US privacy law does not apply
       gdpr: 0,                                            // 1 = viewer is covered by GDPR (then add a consent platform)
       coppa: 0,                                           // 1 = child-directed content
-      adOnPlay: false,                                    // false = ads only when 'Request ad' is pressed
+      adOnPlay: false,                                     // false = ads only when 'Request ad' is pressed
     };
     // ==============================================
     // Test links:  ?debug=1  shows a log on screen
@@ -431,7 +431,9 @@ Modules: openxBidAdapter, gamAdServerVideo, priceFloors, consentManagementTcf, t
           }
           if (bid) opts.bid = bid;
           return withTimeout(pbjs.adServers.gam.getVastXml(opts), 3000, 'GAM').then(function (xml) {
-            log('GAM returned ' + (/<Ad[\s>]/.test(xml) ? 'an ad' : 'no ad'));
+            var hasAd = /<Ad[\s>]/.test(xml), isOpenx = xml.indexOf('data://text/xml') > -1;
+            log('GAM returned ' + (!hasAd ? 'no ad' : isOpenx ? 'the OpenX ad' : 'an ad that is NOT the OpenX bid'));
+            if (DEBUG && isOpenx && bid && bid.vastXml) console.log('[astro-ads] OpenX VAST:\n' + bid.vastXml);
             return { xml: xml };
           });
         });
@@ -473,7 +475,18 @@ Modules: openxBidAdapter, gamAdServerVideo, priceFloors, consentManagementTcf, t
           var m = e.getAdsManager(video, look);
           if (current !== job) return m.destroy();             // too late: content is already playing
           current.manager = m;
-          m.addEventListener(ima.AdErrorEvent.Type.AD_ERROR, function (err) { log('Ad: ' + err.getError()); finishAd(current, 'The ad could not play'); });
+          m.addEventListener(ima.AdErrorEvent.Type.AD_ERROR, function (err) {
+            var x = err.getError();
+            log('Ad: ' + x + ' (VAST code ' + (x.getVastErrorCode ? x.getVastErrorCode() : '?') + ')');
+            if (DEBUG) probe(current.mediaUrl);
+            finishAd(current, 'The ad could not play');
+          });
+          m.addEventListener(T.LOADED, function (ev) {
+            var ad = ev.getAd(); if (!ad) return;
+            current.mediaUrl = ad.getMediaUrl();
+            log('Ad file: ' + ad.getContentType() + ', ' + ad.getVastMediaWidth() + 'x' + ad.getVastMediaHeight() + ', ' + ad.getVastMediaBitrate() + ' kbps, creative ' + ad.getCreativeId());
+            log('Ad URL: ' + current.mediaUrl);
+          });
           m.addEventListener(T.CONTENT_PAUSE_REQUESTED, function () {
             current.paused = true; current.resume = !started || !video.paused;
             adPlaying = true; ctl.hidden = true; adsEl.className = 'on'; video.pause();
@@ -487,6 +500,15 @@ Modules: openxBidAdapter, gamAdServerVideo, priceFloors, consentManagementTcf, t
           try { m.init(box.clientWidth, box.clientHeight, ima.ViewMode.NORMAL); m.start(); }
           catch (err) { log('Ad: ' + err.message); finishAd(current, 'The ad could not play'); }
         });
+      }
+
+      // Debug only: after a failed ad, open its video file directly to get the browser's own reason.
+      function probe(url) {
+        if (!url) return log('Check: no video file was chosen');
+        var v = document.createElement('video'); v.muted = true; v.preload = 'auto';
+        v.onloadeddata = function () { log('Check: the file plays on its own, ' + v.videoWidth + 'x' + v.videoHeight); v.removeAttribute('src'); v.load(); };
+        v.onerror = function () { if (v.error) log('Check: browser cannot play the file: ' + (v.error.message || 'code ' + v.error.code)); };
+        v.src = url;
       }
 
       function requestAd(manual) {
