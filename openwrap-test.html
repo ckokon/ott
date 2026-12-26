@@ -5,16 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>OpenWrap video test page</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/video.js@7.21.6/dist/video-js.min.css">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/videojs-contrib-ads@6.9.0/dist/videojs-contrib-ads.css">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/videojs-ima@1.11.0/dist/videojs.ima.css">
   <style>
-    /* One 16:9 box, at most 640x360, that shrinks to fit the window.
-       The content and the ads both fill this box. */
-    html, body { margin: 0; height: 100%; background: #fff; overflow: hidden; }
-    body { display: flex; align-items: center; justify-content: center; }
-    #player_box { width: min(640px, 100vw, calc(100vh * 16 / 9)); aspect-ratio: 16 / 9; }
+    html, body { margin: 0; height: 100%; background: #fff; }
+    body { display: flex; flex-direction: column; align-items: center; justify-content: center; font: 16px/1.4 system-ui, sans-serif; color: #222; }
+    /* One 16:9 box, at most 640x360. The stream and the ads both fill it. */
+    #player_box { position: relative; width: min(640px, 100vw, calc((100vh - 130px) * 16 / 9)); aspect-ratio: 16 / 9; background: #000; }
     #player_box .video-js { width: 100%; height: 100%; }
-    #player_box video { object-fit: contain; }
+    #ad_box { position: absolute; inset: 0; display: none; z-index: 10; }
+    #ad_button { margin-top: 16px; padding: 12px 24px; font: inherit; font-weight: 600; color: #fff; background: #0b62c4; border: 0; border-radius: 6px; cursor: pointer; }
+    #ad_button:disabled { background: #6b7280; cursor: default; }
+    #ad_button:focus-visible { outline: 3px solid #111; outline-offset: 2px; }
+    #status { margin: 10px 16px 0; min-height: 44px; max-width: 640px; text-align: center; }
   </style>
 </head>
 <body>
@@ -22,13 +23,13 @@
     <video id="content_video" class="video-js vjs-default-skin" controls muted playsinline preload="auto">
       <source src="https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" type="application/x-mpegURL">
     </video>
+    <div id="ad_box"></div>
   </div>
+  <button id="ad_button" type="button" disabled>Request ad</button>
+  <div id="status" role="status">Loading OpenWrap…</div>
 
-  <!-- 1. Video player and Google IMA (plays the VAST ad) -->
   <script src="https://imasdk.googleapis.com/js/sdkloader/ima3.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/video.js@7.21.6/dist/video.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/videojs-contrib-ads@6.9.0/dist/videojs-contrib-ads.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/videojs-ima@1.11.0/dist/videojs.ima.min.js"></script>
 
   <script>
     // ---- Settings ----
@@ -36,31 +37,82 @@
     var PROFILE_ID = '22260';
     var VERSION = '1';                          // your staging version; '' once the profile is live
     var AD_UNIT = '/137679306/vast_video';      // must match the PubMatic mapping exactly
-    var SIZE = [1920, 1080];                   // the real player size, sent to bidders and GAM
-    var MAX_WAIT_MS = 5000;                     // play without OpenWrap bids after this long
+    var SIZE = [1920, 1080];                    // the size sent to GAM (the player itself shows at 640x360)
+    var MAX_WAIT_MS = 5000;                     // call GAM without PubMatic bids after this long
 
     var PWT = {};
-    var started = false;
+    var player = videojs('content_video');
+    var box = document.getElementById('player_box');
+    var adBox = document.getElementById('ad_box');
+    var button = document.getElementById('ad_button');
+    var statusBox = document.getElementById('status');
+    var adContainer, adsLoader, adsManager, bidText = '';
 
-    // 2. Start the player, once only, with whichever ad URL is ready first
-    function startPlayer(adTagUrl, reason) {
-      if (started) return;
-      started = true;
-      console.log('[OW test] ' + reason, adTagUrl);
-      var player = videojs('content_video');
-      player.muted(true);
-      if (typeof player.ima === 'function' && window.google && google.ima) {
-        player.ima({ id: 'content_video', adTagUrl: adTagUrl });
-      } else {
-        console.error('[OW test] IMA did not load. Turn off any ad blocker.');
-      }
-      player.ready(function () {
-        var p = player.play();
-        if (p && p.catch) p.catch(function () { console.warn('[OW test] Autoplay blocked: press play.'); });
+    function log(text, data) { console.log('[OW test] ' + text, data === undefined ? '' : data); }
+    function show(text) { statusBox.textContent = text; }
+
+    // The stream starts by itself (muted). Ads are only requested by the button.
+    player.ready(function () {
+      var p = player.play();
+      if (p && p.catch) p.catch(function () { log('Autoplay blocked: press play'); });
+    });
+
+    // ---- 1. Button: ask PubMatic, then GAM, then play the ad ----
+    button.addEventListener('click', function () {
+      if (!window.google || !google.ima) { show('Google\'s ad player did not load. Turn off any ad blocker and reload.'); return; }
+      button.disabled = true;
+      setUpIma();
+      show('Asking PubMatic for bids…');
+      getAdUrl(function (url) {
+        log('GAM URL', url);
+        show(bidText + ' Calling GAM…');
+        var r = new google.ima.AdsRequest();
+        r.adTagUrl = url;
+        r.linearAdSlotWidth = r.nonLinearAdSlotWidth = box.clientWidth;
+        r.linearAdSlotHeight = r.nonLinearAdSlotHeight = box.clientHeight;
+        r.setAdWillAutoPlay(true);
+        r.setAdWillPlayMuted(player.muted());
+        adsLoader.requestAds(r);
       });
+    });
+
+    // ---- 2. Get PubMatic bids and build the GAM VAST URL ----
+    function getAdUrl(done) {
+      var finished = false;
+      function finish(url, text) {
+        if (finished) return;
+        finished = true;
+        bidText = text;
+        log(text);
+        done(url);
+      }
+      setTimeout(function () { finish(plainGamUrl(), 'PubMatic: no answer in time.'); }, MAX_WAIT_MS);
+      if (typeof PWT.requestBids !== 'function') { finish(plainGamUrl(), 'PubMatic: OpenWrap did not load.'); return; }
+      try {
+        PWT.requestBids([{
+          code: 'video-1',
+          divId: 'content_video',
+          adUnitId: AD_UNIT,
+          adUnitIndex: '0',
+          mediaTypes: { video: {
+            context: 'instream', playerSize: SIZE, w: SIZE[0], h: SIZE[1], mimes: ['video/mp4'],
+            protocols: [2, 3, 5, 6], minduration: 5, maxduration: 30, plcmt: 1, linearity: 1, skip: 0
+          } },
+          sizes: [SIZE]
+        }], function (adUnits) {
+          log('Bid result', adUnits);
+          var unit = adUnits && adUnits[0];
+          var hasBid = !!(unit && unit.bidData && unit.bidData.wb);
+          var url = unit && PWT.generateDFPURL(unit, {});
+          finish(url || plainGamUrl(), hasBid ? 'PubMatic: bid received.' : 'PubMatic: no bid.');
+        });
+      } catch (e) {
+        console.error('[OW test] OpenWrap error', e);
+        finish(plainGamUrl(), 'PubMatic: OpenWrap error, see console.');
+      }
     }
 
-    // Backup: a normal Google Ad Manager video tag, with no OpenWrap bids
+    // A normal GAM video tag with no PubMatic bid in it
     function plainGamUrl() {
       var page = encodeURIComponent(location.href.split('?')[0]);
       return 'https://pubads.g.doubleclick.net/gampad/ads?iu=' + encodeURIComponent(AD_UNIT) +
@@ -68,45 +120,60 @@
         '&url=' + page + '&description_url=' + page + '&correlator=' + Date.now();
     }
 
-    // 3. Ask OpenWrap for bids, then build the GAM video URL with the winning bid in it
-    PWT.jsLoaded = function () {
-      if (typeof PWT.requestBids !== 'function') {
-        startPlayer(plainGamUrl(), 'requestBids missing, using plain GAM tag');
-        return;
-      }
-      PWT.requestBids([{
-        code: 'video-1',
-        divId: 'content_video',
-        adUnitId: AD_UNIT,
-        adUnitIndex: '0',
-        mediaTypes: {
-          video: {
-            context: 'instream',
-            playerSize: SIZE,
-            w: SIZE[0],
-            h: SIZE[1],
-            mimes: ['video/mp4'],
-            protocols: [2, 3, 5, 6],
-            minduration: 5,
-            maxduration: 30,
-            plcmt: 1,
-            linearity: 1,
-            skip: 0
-          }
-        },
-        sizes: [SIZE]
-      }], function (adUnits) {
-        console.log('[OW test] Bid result', adUnits);
-        var url = adUnits && adUnits[0] && PWT.generateDFPURL(adUnits[0], {});
-        startPlayer(url || plainGamUrl(), url ? 'OpenWrap finished' : 'No OpenWrap URL, using plain GAM tag');
+    // ---- 3. Google IMA: plays the VAST ad on top of the stream ----
+    function setUpIma() {
+      if (adContainer) return;
+      adContainer = new google.ima.AdDisplayContainer(adBox, box.querySelector('video'));
+      adContainer.initialize();                 // must happen inside the button click
+      adsLoader = new google.ima.AdsLoader(adContainer);
+      adsLoader.addEventListener(google.ima.AdsManagerLoadedEvent.Type.ADS_MANAGER_LOADED, onAdLoaded, false);
+      adsLoader.addEventListener(google.ima.AdErrorEvent.Type.AD_ERROR, onAdError, false);
+    }
+
+    function onAdLoaded(e) {
+      var T = google.ima.AdEvent.Type;
+      adsManager = e.getAdsManager({ currentTime: 0 });
+      adsManager.addEventListener(google.ima.AdErrorEvent.Type.AD_ERROR, onAdError);
+      adsManager.addEventListener(T.CONTENT_PAUSE_REQUESTED, function () { player.pause(); });
+      adsManager.addEventListener(T.STARTED, function (ev) {
+        var ad = ev.getAd();
+        log('Ad started', { adId: ad.getAdId(), adSystem: ad.getAdSystem(), title: ad.getTitle(), wrapperIds: ad.getWrapperAdIds(), wrapperSystems: ad.getWrapperAdSystems() });
+        show(bidText + ' Ad playing (ad ID ' + (ad.getWrapperAdIds().slice(-1)[0] || ad.getAdId()) + ').');
       });
-    };
+      adsManager.addEventListener(T.ALL_ADS_COMPLETED, function () { endAd('Ad finished.'); });
+      try {
+        adBox.style.display = 'block';
+        adsManager.init(box.clientWidth, box.clientHeight, google.ima.ViewMode.NORMAL);
+        adsManager.setVolume(player.muted() ? 0 : player.volume());
+        adsManager.start();
+      } catch (err) { onAdError(err); }
+    }
 
-    setTimeout(function () {
-      startPlayer(plainGamUrl(), 'OpenWrap too slow, using plain GAM tag');
-    }, MAX_WAIT_MS);
+    function onAdError(e) {
+      var err = e && e.getError ? e.getError() : e;
+      console.warn('[OW test] Ad error: ' + err);
+      endAd('No ad played. ' + err);
+    }
 
-    // 4. Load OpenWrap. Adding ?pwtv=2 to the page URL overrides the version.
+    function endAd(text) {
+      if (adsManager) { adsManager.destroy(); adsManager = null; }
+      adsLoader.contentComplete();              // lets the next click request a new ad
+      adBox.style.display = 'none';
+      show(bidText + ' ' + text);
+      button.disabled = false;
+      var p = player.play();
+      if (p && p.catch) p.catch(function () {});
+    }
+
+    // Keep the ad the same size as the player
+    new ResizeObserver(function () {
+      if (adsManager) adsManager.resize(box.clientWidth, box.clientHeight, google.ima.ViewMode.NORMAL);
+    }).observe(box);
+
+    // ---- 4. Load OpenWrap. ?pwtv=2 in the page address overrides the version. ----
+    function ready(text) { if (!ready.done) { ready.done = true; button.disabled = false; show(text); } }
+    PWT.jsLoaded = function () { ready('Ready. Press the button to request an ad.'); };
+    setTimeout(function () { ready('OpenWrap is slow to load. You can still request an ad from GAM.'); }, MAX_WAIT_MS);
     (function () {
       var m = /[?&]pwtv=(\d+)/.exec(location.search);
       var version = m ? m[1] : VERSION;
@@ -114,7 +181,7 @@
       s.async = true;
       s.src = 'https://ads.pubmatic.com/AdServer/js/pwt/' + PUBLISHER_ID + '/' + PROFILE_ID +
               (version ? '/' + version : '') + '/pwt.js';
-      s.onerror = function () { startPlayer(plainGamUrl(), 'OpenWrap did not load, using plain GAM tag'); };
+      s.onerror = function () { ready('OpenWrap version ' + (version || 'live') + ' did not load. The button will call GAM only.'); };
       document.head.appendChild(s);
     })();
   </script>
