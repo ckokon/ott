@@ -45,15 +45,19 @@
     openxUnit: '673393649',                             // video ad unit from OpenX
     gamAdUnit: '/137679306/SG-AU-OPENX',                // Google Ad Manager video ad unit
     contentUrl: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',  // HLS (.m3u8) or MP4
-    floorUsd: 0.01,                                     // same as Astro's current OpenX tags
+    floorUsd: 0.01,
+    dealId: 'OX-hop-ev0sqw',                            // OpenX deal; '' = open auction, no deal
     minAdSeconds: 5,
-    maxAdSeconds: 30,
+    maxAdSeconds: 60,
     playerWidth: 640,                                   // size of the player window on the page
     playerHeight: 360,
     adWidth: 1920,                                      // ad size sent to OpenX and GAM (not the window size)
     adHeight: 1080,
     adMaxKbps: 50000,                                   // high limit so the 1080p ad file is chosen
     bidTimeoutMs: 1500,
+    content: { title: 'Unforgettable Love', series: 'Unforgettable Love', episode: 21, contentrating: 'U', genre: 'Drama' },
+    schain: { complete: 1, ver: '1.0', nodes: [{ asi: 'hopprtv.com', sid: '4', hp: 1 }] },
+    coppa: 0,                                           // 1 = child-directed content
     adOnPlay: false,                                     // false = ads only when 'Request ad' is pressed
     isTvApp: false                                      // true ONLY when packaged as the Astro Go TV app
   };
@@ -163,13 +167,15 @@ var e,t,r="function"==typeof Symbol?Symbol:{},i=r.iterator||"@@iterator",n=r.toS
   var adUnit = {
     code: 'astro-video-1',
     mediaTypes: { video: {
-      context: 'instream', playerSize: [[S.adWidth, S.adHeight]], mimes: ['video/mp4'], protocols: [2, 3, 5, 6, 7, 8],
-      minduration: S.minAdSeconds, maxduration: S.maxAdSeconds, startdelay: 0, linearity: 1, plcmt: 1, pos: 7
+      context: 'instream', playerSize: [[S.adWidth, S.adHeight]], mimes: ['video/mp4'], protocols: [2, 3, 5, 6],
+      minduration: S.minAdSeconds, maxduration: S.maxAdSeconds, startdelay: 0, linearity: 1, skip: 0, placement: 1, plcmt: 1
     } },
     bids: [{ bidder: 'openx', params: DEMO
       ? { delDomain: 'se-demo-d.openx.net', unit: '539439964' }
       : { delDomain: S.openxDelDomain, unit: S.openxUnit } }]
   };
+
+  if (S.dealId && !DEMO) adUnit.ortb2Imp = { pmp: { private_auction: 1, deals: [{ id: S.dealId, at: 1 }] } };
 
   pbjs.que.push(function () {
     var cfg = {
@@ -187,9 +193,13 @@ var e,t,r="function"==typeof Symbol?Symbol:{},i=r.iterator||"@@iterator",n=r.toS
       // EEA/UK viewers need a consent platform on the page, then:
       // , consentManagement: { gdpr: { cmpApi: 'iab', timeout: 8000, defaultGdprScope: true } }
     };
+    cfg.ortb2 = { regs: { coppa: S.coppa }, source: { ext: { schain: S.schain } } };
     if (S.isTvApp) {
-      cfg.ortb2 = { app: { name: 'Astro Go', bundle: 'com.astro.astro', domain: 'astro.com.my',
-        storeurl: 'https://play.google.com/store/apps/details?id=com.astro.astro' }, device: { devicetype: 3 } };
+      cfg.ortb2.app = { name: 'Astro Go', bundle: 'com.astro.astro', domain: 'astro.com.my',
+        storeurl: 'https://play.google.com/store/apps/details?id=com.astro.astro', content: S.content };
+      cfg.ortb2.device = { devicetype: 3 };
+    } else {
+      cfg.ortb2.site = { content: S.content };
     }
     pbjs.setConfig(cfg);
   });
