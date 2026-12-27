@@ -32,6 +32,16 @@
       object-fit: contain;
     }
 
+    #adVideo {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: #000;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
     #ads {
       position: absolute;
       inset: 0;
@@ -205,8 +215,8 @@
       // 'app-test' = app details, flagged test=1 (use in a browser)
       // 'app'      = app details, live (ONLY inside the real app)
       pubmaticPublisherId: '166054',                      // PubMatic publisher ID, in quotes
-      pubmaticAdSlot: '6500832',                                 // PubMatic ad tag ID or name for THIS page, in quotes
-      gamAdUnit: '/137679306/SG-AU-PUBMATIC-PREBID',                // Google Ad Manager video ad unit
+      pubmaticAdSlot: '',                                 // PubMatic ad tag ID or name for THIS page, in quotes
+      gamAdUnit: '/137679306/SG-AU-OPENX',                // Google Ad Manager video ad unit
       contentUrl: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',  // HLS (.m3u8) or MP4
       floorUsd: 0.01,
       dealId: '',                                         // '' = open auction; or a PubMatic deal ID
@@ -318,6 +328,7 @@ var e,t,r="function"==typeof Symbol?Symbol:{},i=r.iterator||"@@iterator",n=r.toS
 <body>
   <div id="player">
     <video id="content" playsinline preload="metadata"></video>
+    <video id="adVideo" playsinline></video>
     <div id="ads"></div>
     <button id="play" autofocus>Play</button>
     <div id="ctl" role="group" aria-label="Player controls" hidden>
@@ -475,6 +486,7 @@ var e,t,r="function"==typeof Symbol?Symbol:{},i=r.iterator||"@@iterator",n=r.toS
       }
 
       // ---------- Ads and playback. Any ad problem goes straight back to the content. ----------
+      var adVideo = document.getElementById('adVideo');
       var started = false, adPlaying = false, job = null, loader, display;
       var adBtn = document.getElementById('adBtn'), adMsg = document.getElementById('adMsg');
 
@@ -482,13 +494,24 @@ var e,t,r="function"==typeof Symbol?Symbol:{},i=r.iterator||"@@iterator",n=r.toS
         if (!started) { started = true; playBtn.style.display = 'none'; log('Playing content'); if (hls) hls.startLoad(); }
         video.play().catch(function (e) { log('Content: ' + e.message); });
       }
+      // Safety net: if a device used the main video for the ad anyway, load the content again and return to the same spot.
+      function restoreContent(at) {
+        log('Restoring the video at ' + Math.floor(at) + 's');
+        if (at > 0) video.addEventListener('loadedmetadata', function () { if (Math.abs(video.currentTime - at) > 1) video.currentTime = at; }, { once: true });
+        if (hls) { hls.detachMedia(); hls.attachMedia(video); if (started) hls.startLoad(at); }
+        else video.src = S.contentUrl;
+      }
       function setAdButton(text, busy) { adBtn.textContent = text; adBtn.disabled = busy; }
 
       function finishAd(current, message) {
         if (job !== current) return;                           // already finished, or a late reply
         job = null; clearTimeout(current.guard);
         if (current.manager) current.manager.destroy();
-        adPlaying = false; adsEl.className = '';
+        adPlaying = false; adsEl.className = ''; adVideo.style.visibility = 'hidden';
+        if (current.watch) {
+          video.removeEventListener('emptied', current.watch);
+          if (current.replaced) restoreContent(current.at);
+        }
         setAdButton('Request ad', false); adMsg.textContent = message; log(message);
         if (!started || (current.paused && current.resume)) playContent();
         showControls(current.manual);
@@ -497,7 +520,7 @@ var e,t,r="function"==typeof Symbol?Symbol:{},i=r.iterator||"@@iterator",n=r.toS
       function setUpIma() {
         var ima = google.ima;
         ima.settings.setDisableCustomPlaybackForIOS10Plus(true);
-        display = new ima.AdDisplayContainer(adsEl, video);
+        display = new ima.AdDisplayContainer(adsEl, adVideo);   // ads get their own player, so the main video is left alone
         loader = new ima.AdsLoader(display);
         loader.addEventListener(ima.AdErrorEvent.Type.AD_ERROR, function (e) {
           log('Ad: ' + e.getError());
@@ -525,7 +548,11 @@ var e,t,r="function"==typeof Symbol?Symbol:{},i=r.iterator||"@@iterator",n=r.toS
           });
           m.addEventListener(T.CONTENT_PAUSE_REQUESTED, function () {
             current.paused = true; current.resume = !started || !video.paused;
+            current.at = started && !video.ended ? video.currentTime : 0;
+            current.watch = function () { current.replaced = true; };
+            video.addEventListener('emptied', current.watch);
             adPlaying = true; ctl.hidden = true; adsEl.className = 'on'; video.pause();
+            if (m.isCustomPlaybackUsed()) adVideo.style.visibility = 'visible';
           });
           m.addEventListener(T.STARTED, function (ev) {
             var ad = ev.getAd(), w = ad && ad.getVastMediaWidth(), h = ad && ad.getVastMediaHeight();
