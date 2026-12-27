@@ -139,6 +139,18 @@
       });
     });
 
+    // Prebid can stop an auction before contacting any bidder, so check that a request really went out
+    var requestSent = false;
+    function watchRequests() {
+      var pb = window.owpbjs;
+      requestSent = false;
+      if (watchRequests.on || !pb || typeof pb.onEvent !== 'function') return;
+      watchRequests.on = true;
+      pb.onEvent('bidRequested', function (e) {
+        if (e && e.bidderCode === 'pubmatic') { requestSent = true; log('Request sent to PubMatic'); }
+      });
+    }
+
     // The video ad we ask PubMatic for
     function videoSettings() {
       return {
@@ -168,8 +180,8 @@
           sent = { publisherId: p.publisherId, adSlot: p.adSlot, dctr: p.dctr || 'none', deal: DEAL_ID || 'none' };
         });
       });
-      if (sent) log('Sent to PubMatic: ' + JSON.stringify(sent));
-      else console.warn('[OW test] adSlot, dctr and deal ID not sent: no PubMatic bidder found in this profile');
+      if (sent) log('Added to the PubMatic request: ' + JSON.stringify(sent));
+      else console.warn('[OW test] adSlot, dctr and deal ID not added: no PubMatic bidder found in this profile');
     };
 
     // ---- 2. Get PubMatic bids and build the GAM VAST URL ----
@@ -186,6 +198,7 @@
       if (typeof PWT.requestBids !== 'function') { finish(plainGamUrl(), 'PubMatic: OpenWrap did not load.'); return; }
       try {
         describeInventory();
+        watchRequests();
         PWT.requestBids([{
           code: 'video-1',
           divId: 'content_video',
@@ -197,7 +210,13 @@
           log('Bid result', adUnits);
           var unit = adUnits && adUnits[0];
           var hasBid = !!(unit && unit.bidData && unit.bidData.wb);
-          if (!hasBid) { finish(plainGamUrl(), 'PubMatic: no bid.'); return; }
+          if (!hasBid) {
+            if (watchRequests.on && !requestSent) {
+              console.warn('[OW test] OpenWrap never contacted PubMatic. Check Consent Management in the profile: with it on and no consent tool on the page, the auction is stopped.');
+              finish(plainGamUrl(), 'PubMatic: not contacted, see console.');
+            } else finish(plainGamUrl(), 'PubMatic: no bid.');
+            return;
+          }
           // Take only the bid's key-values from OpenWrap's URL. The rest of that URL describes a web page.
           var keys = '';
           try { keys = new URL(PWT.generateDFPURL(unit, {})).searchParams.get('cust_params') || ''; }
