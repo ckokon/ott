@@ -275,7 +275,7 @@
       };
       if (IS_STB) {
         var d = getDevice();
-        p.devt = 'stb'; p.dth = 7;              // both mark the request as a set-top box
+        p.dth = 7;                              // 7 = set-top box. Don't add devt=stb: this GAM network rejects it (error 400)
         p.msid = APP.bundle; p.an = APP.name;
         if (d.lat !== undefined) p.is_lat = d.lat;
         if (d.ifa) { p.rdid = d.ifa; p.idtype = d.ifaType; }
