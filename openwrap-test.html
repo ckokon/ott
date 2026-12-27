@@ -57,7 +57,7 @@
 
     // Deal ID: '' for none, or a PubMatic deal ID in quotes. The page address overrides it:
     // ?deal=YOUR-DEAL-ID for one test, or ?deal=none to send none.
-    var DEAL_ID = '';
+    var DEAL_ID = 'PM-HZED-0557';
     (function () {
       var m = /[?&]deal=([^&#]*)/.exec(location.search);
       if (m) DEAL_ID = decodeURIComponent(m[1]).trim();
