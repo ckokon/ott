@@ -1,30 +1,127 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>OpenWrap video test page (StarHub set-top box)</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/video.js@7.21.6/dist/video-js.min.css">
   <style>
-    html, body { margin: 0; height: 100%; background: #fff; }
-    body { display: flex; flex-direction: column; align-items: center; justify-content: center; font: 16px/1.4 system-ui, sans-serif; color: #222; }
+    html,
+    body {
+      margin: 0;
+      height: 100%;
+      background: #fff;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font: 16px/1.4 system-ui, sans-serif;
+      color: #222;
+    }
+
     /* One 16:9 box, at most 640x360. The stream and the ads both fill it. */
-    #player_box { position: relative; width: min(640px, 100vw, calc((100vh - 130px) * 16 / 9)); aspect-ratio: 16 / 9; background: #000; }
-    #player_box .video-js { width: 100%; height: 100%; }
-    #ad_box { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: none; z-index: 10; }
-    #ad_button { margin-top: 16px; padding: 12px 24px; font: inherit; font-weight: 600; color: #fff; background: #0b62c4; border: 0; border-radius: 6px; cursor: pointer; }
-    #ad_button:disabled { background: #6b7280; cursor: default; }
-    #ad_button:focus-visible { outline: 3px solid #111; outline-offset: 2px; }
-    #status { margin: 10px 16px 0; min-height: 44px; max-width: 640px; text-align: center; }
+    #player_box {
+      position: relative;
+      width: min(640px, 100vw, calc((100vh - 130px) * 16 / 9));
+      aspect-ratio: 16 / 9;
+      background: #000;
+    }
+
+    #player_box .video-js {
+      width: 100%;
+      height: 100%;
+    }
+
+    #ad_box {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      display: none;
+      z-index: 10;
+    }
+
+    #ad_button {
+      margin-top: 16px;
+      padding: 12px 24px;
+      font: inherit;
+      font-weight: 600;
+      color: #fff;
+      background: #0b62c4;
+      border: 0;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    #ad_button:disabled {
+      background: #6b7280;
+      cursor: default;
+    }
+
+    #ad_button:focus-visible {
+      outline: 3px solid #111;
+      outline-offset: 2px;
+    }
+
+    #status {
+      margin: 10px 16px 0;
+      min-height: 44px;
+      max-width: 640px;
+      text-align: center;
+    }
+
     /* Set-top box: the player fills the TV; the button and status sit on top of it */
-    .stb body { display: block; overflow: hidden; background: #000; }
-    .stb #player_box { width: 100vw; height: 100vh; }
-    .stb #ad_button { position: fixed; left: 5vw; bottom: 14vh; margin: 0; z-index: 5; font-size: 28px; }
-    .stb #ad_button:focus { outline: 5px solid #fff; outline-offset: 4px; }
-    .stb #status { position: fixed; left: 5vw; bottom: 5vh; margin: 0; padding: 6px 14px; min-height: 0; max-width: 90vw; z-index: 5; font-size: 22px; color: #fff; background: rgba(0,0,0,.7); }
-    .stb.ad-on #ad_button, .stb.ad-on #status { display: none; }
+    .stb body {
+      display: block;
+      overflow: hidden;
+      background: #000;
+    }
+
+    .stb #player_box {
+      width: 100vw;
+      height: 100vh;
+    }
+
+    .stb #ad_button {
+      position: fixed;
+      left: 5vw;
+      bottom: 14vh;
+      margin: 0;
+      z-index: 5;
+      font-size: 28px;
+    }
+
+    .stb #ad_button:focus {
+      outline: 5px solid #fff;
+      outline-offset: 4px;
+    }
+
+    .stb #status {
+      position: fixed;
+      left: 5vw;
+      bottom: 5vh;
+      margin: 0;
+      padding: 6px 14px;
+      min-height: 0;
+      max-width: 90vw;
+      z-index: 5;
+      font-size: 22px;
+      color: #fff;
+      background: rgba(0, 0, 0, .7);
+    }
+
+    .stb.ad-on #ad_button,
+    .stb.ad-on #status {
+      display: none;
+    }
   </style>
 </head>
+
 <body>
   <div id="player_box">
     <video id="content_video" class="video-js vjs-default-skin" controls muted playsinline preload="auto">
@@ -56,7 +153,7 @@
 
     // Deal ID: '' for none, or a PubMatic deal ID in quotes. The page address overrides it:
     // ?deal=YOUR-DEAL-ID for one test, or ?deal=none to send none.
-    var DEAL_ID = '';
+    var DEAL_ID = 'PM-HZED-0557';
     (function () {
       var m = /[?&]deal=([^&#]*)/.exec(location.search);
       if (m) DEAL_ID = decodeURIComponent(m[1]).trim();
@@ -175,12 +272,14 @@
           divId: 'content_video',
           adUnitId: AD_UNIT,
           adUnitIndex: '0',
-          mediaTypes: { video: {
-            context: 'instream', playerSize: SIZE, w: SIZE[0], h: SIZE[1], mimes: AD_FORMATS, maxbitrate: MAX_BITRATE,
-            protocols: [2, 3, 5, 6], minduration: MIN_SEC, maxduration: MAX_SEC,
-            plcmt: 1, linearity: 1, skip: 0, startdelay: { preroll: 0, midroll: -1, postroll: -2 }[AD_POSITION],
-            playbackmethod: [player.muted() ? 2 : 1]
-          } },
+          mediaTypes: {
+            video: {
+              context: 'instream', playerSize: SIZE, w: SIZE[0], h: SIZE[1], mimes: AD_FORMATS, maxbitrate: MAX_BITRATE,
+              protocols: [2, 3, 5, 6], minduration: MIN_SEC, maxduration: MAX_SEC,
+              plcmt: 1, linearity: 1, skip: 0, startdelay: { preroll: 0, midroll: -1, postroll: -2 }[AD_POSITION],
+              playbackmethod: [player.muted() ? 2 : 1]
+            }
+          },
           sizes: [SIZE]
         }], function (adUnits) {
           log('Bid result', adUnits);
@@ -209,10 +308,12 @@
       var device = { devicetype: 7 };           // 7 = set-top box
       if (d.lat !== undefined) device.lmt = d.lat;
       if (d.ifa) { device.ifa = d.ifa; device.ext = { ifa_type: d.ifaType }; }
-      pb.mergeConfig({ ortb2: {
-        app: { name: APP.name, bundle: APP.bundle, domain: APP.domain, storeurl: APP.storeurl, publisher: { domain: APP.domain } },
-        device: device
-      } });
+      pb.mergeConfig({
+        ortb2: {
+          app: { name: APP.name, bundle: APP.bundle, domain: APP.domain, storeurl: APP.storeurl, publisher: { domain: APP.domain } },
+          device: device
+        }
+      });
     }
 
     // SG-LI-OPENWRAP-01 targets pwtbst and pwtecp, and its creative loads the ad using pwtcid.
@@ -306,7 +407,7 @@
       button.disabled = false;
       if (IS_STB) button.focus();               // so the remote's OK button works again
       var p = player.play();
-      if (p && p.catch) p.catch(function () {});
+      if (p && p.catch) p.catch(function () { });
     }
 
     // Keep the ad the same size as the player
@@ -326,10 +427,11 @@
       var s = document.createElement('script');
       s.async = true;
       s.src = 'https://ads.pubmatic.com/AdServer/js/pwt/' + PUBLISHER_ID + '/' + PROFILE_ID +
-              (version ? '/' + version : '') + '/pwt.js';
+        (version ? '/' + version : '') + '/pwt.js';
       s.onerror = function () { ready('OpenWrap version ' + (version || 'live') + ' did not load. The button will call GAM only.'); };
       document.head.appendChild(s);
     })();
   </script>
 </body>
+
 </html>
