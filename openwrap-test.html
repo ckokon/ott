@@ -57,7 +57,7 @@
 
     // Deal ID: '' for none, or a PubMatic deal ID in quotes. The page address overrides it:
     // ?deal=YOUR-DEAL-ID for one test, or ?deal=none to send none.
-    var DEAL_ID = 'PM-HZED-0557';
+    var DEAL_ID = '';
     (function () {
       var m = /[?&]deal=([^&#]*)/.exec(location.search);
       if (m) DEAL_ID = decodeURIComponent(m[1]).trim();
@@ -68,8 +68,8 @@
     // PubMatic ad tag ID and custom targeting (dctr). '' uses whatever the OpenWrap profile has.
     // Several dctr pairs are separated with |, such as 'campaign_id=PM-HZED-0557|genre=sports'.
     // The publisher ID is PUBLISHER_ID above.
-    var PM_AD_SLOT = '6500832';
-    var PM_DCTR = 'campaign_id=PM-HZED-0557';
+    var PM_AD_SLOT = '7745064';
+    var PM_DCTR = '';
 
     // StarHub app identity: same values as the live PubMatic demand tags in SpringServe
     var APP = {
