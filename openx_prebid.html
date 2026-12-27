@@ -150,7 +150,7 @@ var e,t,r="function"==typeof Symbol?Symbol:{},i=r.iterator||"@@iterator",n=r.toS
     '&sz=640x480&cust_params=sample_ct%3Dlinear&ciu_szs=300x250%2C728x90&gdfp_req=1&output=vast' +
     '&unviewed_position_start=1&env=vp&correlator=';
 
-  function log(m) { console.log('[astro-ads] ' + m); if (DEBUG) { logEl.hidden = false; logEl.textContent += m + '\n'; } }
+  function log(m) { console.log('[prebid-ads] ' + m); if (DEBUG) { logEl.hidden = false; logEl.textContent += m + '\n'; } }
   function withTimeout(p, ms, what) {
     return Promise.race([p, new Promise(function (_, no) { setTimeout(function () { no(new Error(what + ' timed out')); }, ms); })]);
   }
@@ -253,7 +253,7 @@ var e,t,r="function"==typeof Symbol?Symbol:{},i=r.iterator||"@@iterator",n=r.toS
       return withTimeout(pbjs.adServers.gam.getVastXml(opts), 3000, 'GAM').then(function (xml) {
         var hasAd = /<Ad[\s>]/.test(xml), isOpenx = xml.indexOf('data://text/xml') > -1;
         log('GAM returned ' + (!hasAd ? 'no ad' : isOpenx ? 'the OpenX ad' : 'an ad that is NOT the OpenX bid'));
-        if (DEBUG && isOpenx && bid && bid.vastXml) console.log('[astro-ads] OpenX VAST:\n' + bid.vastXml);
+        if (DEBUG && isOpenx && bid && bid.vastXml) console.log('[prebid-ads] OpenX VAST:\n' + bid.vastXml);
         return { xml: xml };
       });
     });
